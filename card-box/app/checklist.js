@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { DECK } from "../lib/cards.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ALBUM_MISSING, DECK } from "../lib/cards.js";
 
 const SUIT_ORDER = [
   { id: "h", title: "Cơ" },
@@ -10,71 +10,108 @@ const SUIT_ORDER = [
   { id: "c", title: "Chuồn" },
 ];
 
+const CARD_BY_ID = Object.fromEntries(DECK.map((card) => [card.id, card]));
+
 export function Checklist() {
   const [owned, setOwned] = useState(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState("");
   const [showAlbum, setShowAlbum] = useState(false);
+  const [lastChange, setLastChange] = useState(null);
+  const savingRef = useRef("");
+  const ownedRef = useRef(null);
+
+  const applyOwned = useCallback((next) => {
+    ownedRef.current = next;
+    setOwned(next);
+  }, []);
+
+  const loadCards = useCallback(async () => {
+    if (savingRef.current) return;
+    const response = await fetch("/api/cards", { cache: "no-store" });
+    if (!response.ok) throw new Error("load failed");
+    const data = await response.json();
+    if (!savingRef.current) applyOwned(data.owned);
+  }, [applyOwned]);
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/cards", { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("load failed");
-        return response.json();
-      })
-      .then((data) => {
-        if (!cancelled) setOwned(data.owned);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Chưa tải được checklist. Mở lại trang.");
-      });
+    loadCards().catch(() => {
+      if (!cancelled) setError("Chưa tải được checklist. Mở lại trang.");
+    });
+
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      loadCards().catch(() => undefined);
+    };
+    const timer = window.setInterval(refresh, 4000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, []);
+  }, [loadCards]);
 
   const stats = useMemo(() => {
-    if (!owned) return { have: 0, missing: [] };
+    if (!owned) return { have: 0, missing: [], marked: [] };
     const missing = DECK.filter((card) => !owned[card.id]);
-    return { have: DECK.length - missing.length, missing };
+    const marked = ALBUM_MISSING.filter((id) => owned[id]).map((id) => CARD_BY_ID[id]);
+    return { have: DECK.length - missing.length, missing, marked };
   }, [owned]);
 
-  async function toggle(card) {
-    if (!owned || saving) return;
-    const next = !owned[card.id];
-    setOwned({ ...owned, [card.id]: next });
+  async function saveCard(card, nextOwned) {
+    const current = ownedRef.current;
+    if (!current || savingRef.current) return;
+    const previous = current[card.id];
+    savingRef.current = card.id;
     setSaving(card.id);
     setError("");
+    applyOwned({ ...current, [card.id]: nextOwned });
     try {
       const response = await fetch("/api/cards", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: card.id, owned: next }),
+        body: JSON.stringify({ id: card.id, owned: nextOwned }),
       });
       if (!response.ok) throw new Error("save failed");
       const data = await response.json();
-      setOwned(data.owned);
+      applyOwned(data.owned);
+      setLastChange({ id: card.id, label: card.label, owned: previous });
     } catch {
-      setOwned(owned);
+      applyOwned(current);
       setError("Chưa lưu được. Bấm lại lá đó.");
     } finally {
+      savingRef.current = "";
       setSaving("");
     }
   }
 
+  async function undoLast() {
+    if (!lastChange) return;
+    const card = CARD_BY_ID[lastChange.id];
+    if (!card) return;
+    await saveCard(card, lastChange.owned);
+    setLastChange(null);
+  }
+
   async function resetAlbum() {
-    if (saving) return;
+    if (savingRef.current) return;
+    savingRef.current = "reset";
     setSaving("reset");
     setError("");
     try {
       const response = await fetch("/api/cards/reset", { method: "POST" });
       if (!response.ok) throw new Error("reset failed");
       const data = await response.json();
-      setOwned(data.owned);
+      applyOwned(data.owned);
+      setLastChange(null);
     } catch {
       setError("Chưa đặt lại được. Thử lại.");
     } finally {
+      savingRef.current = "";
       setSaving("");
     }
   }
@@ -93,8 +130,8 @@ export function Checklist() {
         <p className="eyebrow">Hộp thẻ</p>
         <h1>Còn thiếu {stats.missing.length} lá</h1>
         <p className="lead">
-          Danh sách ban đầu lấy từ ảnh hộp thẻ 45/54. Không thấy lá trùng. Tick một lá khi đã nhặt được.
-          Trạng thái được lưu, mở lại trên điện thoại hoặc laptop vẫn còn.
+          Tick một lá thì hàng đó biến mất. Điện thoại và laptop dùng chung danh sách này.
+          Nếu bấm nhầm, bấm Hoàn tác hoặc trả lá đó về danh sách thiếu.
         </p>
         <div className="stats">
           <div>
@@ -106,13 +143,24 @@ export function Checklist() {
             <span>Còn thiếu</span>
           </div>
           <div>
-            <strong>0</strong>
-            <span>Lá trùng</span>
+            <strong>{stats.marked.length}</strong>
+            <span>Vừa đánh dấu</span>
           </div>
         </div>
       </header>
 
       {error ? <p className="error">{error}</p> : null}
+
+      {lastChange ? (
+        <p className="undo">
+          <span>
+            {lastChange.owned ? "Đã trả lại" : "Đã bỏ"} {lastChange.label}.
+          </span>
+          <button type="button" onClick={undoLast} disabled={saving !== ""}>
+            Hoàn tác
+          </button>
+        </p>
+      ) : null}
 
       <section className="missing">
         <h2>Lá còn thiếu</h2>
@@ -125,7 +173,7 @@ export function Checklist() {
                 <button
                   type="button"
                   className={`miss-card ${card.red ? "red" : ""}`}
-                  onClick={() => toggle(card)}
+                  onClick={() => saveCard(card, true)}
                   disabled={saving !== ""}
                 >
                   <span className="rank">{card.label}</span>
@@ -137,6 +185,28 @@ export function Checklist() {
           </ul>
         )}
       </section>
+
+      {stats.marked.length > 0 ? (
+        <section className="marked">
+          <h2>Đã đánh dấu, bấm nếu bấm nhầm</h2>
+          <ul>
+            {stats.marked.map((card) => (
+              <li key={card.id}>
+                <button
+                  type="button"
+                  className={`miss-card ${card.red ? "red" : ""}`}
+                  onClick={() => saveCard(card, false)}
+                  disabled={saving !== ""}
+                >
+                  <span className="rank">{card.label}</span>
+                  <span className="note">{card.note}</span>
+                  <span className="action">Trả lại</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="album">
         <button
@@ -157,7 +227,7 @@ export function Checklist() {
                     card={card}
                     owned={owned[card.id]}
                     disabled={saving !== ""}
-                    onToggle={toggle}
+                    onToggle={(item) => saveCard(item, !owned[item.id])}
                   />
                 ))}
               </div>
@@ -172,7 +242,7 @@ export function Checklist() {
                       card={card}
                       owned={owned[card.id]}
                       disabled={saving !== ""}
-                      onToggle={toggle}
+                      onToggle={(item) => saveCard(item, !owned[item.id])}
                     />
                   ))}
                 </div>
