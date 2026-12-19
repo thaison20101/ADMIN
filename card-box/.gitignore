@@ -2,3 +2,4 @@ node_modules/
 .next/
 .pglite/
 cache/
+AGENTS.md
