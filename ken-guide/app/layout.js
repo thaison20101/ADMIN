@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Kèn harmonica",
-  description: "Hướng dẫn nhiệm vụ Gió Nhẹ Vẫn Thổi, lưu bước đã làm trên điện thoại và laptop.",
+  title: "Kèn harmonica và tên lửa Taj",
+  description: "Hướng dẫn từng đoạn lấy Kèn Harmonica và tên lửa Ahsarah I của Taj Faris trên Thung Lũng Layali.",
 };
 
 export default function RootLayout({ children }) {

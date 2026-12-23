@@ -1,5 +1,5 @@
 import { sql } from "./db.js";
-import { STEP_IDS, STEPS } from "./steps.js";
+import { ALL_STEPS, STEP_IDS } from "./steps.js";
 
 export function ownerKey(identity) {
   const stage = identity.stage === "preview" ? "preview" : "live";
@@ -12,7 +12,7 @@ export async function readProgress(owner) {
     [owner],
   );
   const done = {};
-  for (const step of STEPS) done[step.id] = false;
+  for (const step of ALL_STEPS) done[step.id] = false;
   for (const row of rows) {
     if (STEP_IDS.has(row.step_id)) done[row.step_id] = row.done === true;
   }

@@ -34,6 +34,34 @@ button { font: inherit; }
   line-height: 1.05;
 }
 
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.tab {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #121a17;
+  color: var(--text);
+}
+
+.tab.on {
+  background: #173528;
+  border-color: #2f7a55;
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.stage {
+  margin: 0 0 8px;
+  color: var(--gold);
+  font-size: 14px;
+}
+
 .eyebrow {
   margin: 0;
   color: var(--gold);
@@ -125,6 +153,8 @@ button { font: inherit; }
     align-items: start;
   }
   .supplies .row { grid-template-columns: 180px 1fr; }
+  .materials .row { grid-template-columns: 72px 1.3fr 1fr; }
+  .places .row { grid-template-columns: 52px 1.1fr 1.4fr; }
   .row.head { display: grid; color: var(--gold); font-weight: 700; }
   .row.head span { color: var(--gold); }
 }
@@ -149,4 +179,8 @@ button { font: inherit; }
   .rows .row:not(.head) span:nth-child(3)::before { content: "Đồ cần lấy: "; color: var(--muted); }
   .supplies .row:not(.head) span:first-child::before { content: "Món: "; color: var(--muted); font-weight: 500; }
   .supplies .row:not(.head) span:nth-child(2)::before { content: "Chỗ đặt: "; }
+  .materials .row:not(.head) span:nth-child(2)::before { content: "Món: "; }
+  .materials .row:not(.head) span:nth-child(3)::before { content: "Chỗ nhặt: "; }
+  .places .row:not(.head) span:nth-child(2)::before { content: "Chỗ Taj đứng: "; }
+  .places .row:not(.head) span:nth-child(3)::before { content: "Việc cần làm: "; }
 }
